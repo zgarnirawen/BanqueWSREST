@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banque - Accounts</title>
+<style>
+  :root { --navy:#12355b; --blue:#2a6fdb; --bg:#f3f6fb; --card:#fff; --muted:#6b7a90; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI",Arial,sans-serif; background:var(--bg); color:#1c2a3a; }
+  header { background:var(--navy); color:#fff; padding:22px 40px; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; color:#b9c7dc; font-size:13px; }
+  main { max-width:960px; margin:28px auto; padding:0 20px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; margin-bottom:24px; }
+  .card { background:var(--card); border-radius:10px; padding:18px 20px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  .card .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+  .card .value { font-size:28px; font-weight:600; margin-top:6px; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:16px; align-items:center; }
+  select, input, button { padding:9px 12px; border:1px solid #cdd6e3; border-radius:6px; font-size:14px; background:#fff; }
+  button { cursor:pointer; background:var(--blue); color:#fff; border:none; }
+  button.alt { background:#fff; color:var(--blue); border:1px solid var(--blue); }
+  button:hover { opacity:.9; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border-radius:10px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  th { background:#e8eef7; text-align:left; padding:12px 16px; font-size:13px; color:var(--navy); }
+  td { padding:12px 16px; border-top:1px solid #edf1f7; }
+  tr:hover td { background:#f8fafd; }
+  .badge { padding:3px 10px; border-radius:12px; font-size:12px; font-weight:600; }
+  .COURANT { background:#dbe9ff; color:#1d4f9c; }
+  .EPARGNE { background:#d9f5e3; color:#1b7a43; }
+  .amount { font-variant-numeric:tabular-nums; text-align:right; }
+  pre { background:#0f1b2d; color:#cfe3ff; padding:16px; border-radius:10px; overflow:auto; font-size:13px; display:none; margin-top:20px; }
+  .empty { padding:20px; text-align:center; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Banque - Account Management</h1>
+  <p>REST client for the banqueWSREST web service</p>
+</header>
+<main>
+  <div class="cards">
+    <div class="card"><div class="label">Accounts</div><div class="value" id="count">-</div></div>
+    <div class="card"><div class="label">Total balance</div><div class="value" id="total">-</div></div>
+    <div class="card"><div class="label">Average balance</div><div class="value" id="avg">-</div></div>
+  </div>
+
+  <div class="toolbar">
+    <select id="filter" onchange="render()">
+      <option value="">All types</option>
+      <option value="COURANT">COURANT</option>
+      <option value="EPARGNE">EPARGNE</option>
+    </select>
+    <input id="idInput" type="number" min="1" placeholder="Account ID">
+    <button onclick="findById()">Find by ID</button>
+    <button class="alt" onclick="loadAccounts()">Show all</button>
+    <span style="flex:1"></span>
+    <button class="alt" onclick="showRaw('application/json')">Raw JSON</button>
+    <button class="alt" onclick="showRaw('application/xml')">Raw XML</button>
+  </div>
+
+  <table>
+    <thead><tr><th>ID</th><th>Type</th><th>Creation date</th><th class="amount">Balance</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <pre id="raw"></pre>
+</main>
+
+<script>
+  let accounts = [];
+  const fmt = n => n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' TND';
+
+  async function loadAccounts() {
+    const r = await fetch('/banque/comptes', { headers: {'Accept':'application/json'} });
+    accounts = await r.json();
+    render();
+  }
+
+  function render() {
+    const type = document.getElementById('filter').value;
+    const list = type ? accounts.filter(a => a.type === type) : accounts;
+    const total = list.reduce((s, a) => s + a.solde, 0);
+    document.getElementById('count').textContent = list.length;
+    document.getElementById('total').textContent = fmt(total);
+    document.getElementById('avg').textContent = list.length ? fmt(total / list.length) : '-';
+    const rows = document.getElementById('rows');
+    rows.innerHTML = list.length ? list.map(a => `<tr>
+        <td>#${a.id}</td>
+        <td><span class="badge ${a.type}">${a.type}</span></td>
+        <td>${a.dateCreation}</td>
+        <td class="amount">${fmt(a.solde)}</td></tr>`).join('')
+      : '<tr><td colspan="4" class="empty">No accounts found</td></tr>';
+  }
+
+  async function findById() {
+    const id = document.getElementById('idInput').value;
+    if (!id) return;
+    const r = await fetch('/banque/comptes/' + id, { headers: {'Accept':'application/json'} });
+    const text = await r.text();
+    if (!r.ok || !text) { accounts = []; }
+    else { accounts = [JSON.parse(text)]; }
+    document.getElementById('filter').value = '';
+    render();
+  }
+
+  async function showRaw(accept) {
+    const r = await fetch('/banque/comptes', { headers: {'Accept': accept} });
+    const text = await r.text();
+    const pre = document.getElementById('raw');
+    pre.style.display = 'block';
+    pre.textContent = 'GET /banque/comptes\nAccept: ' + accept + '\n\n' +
+      (accept === 'application/json' ? JSON.stringify(JSON.parse(text), null, 2) : text.replace(/></g, '>\n<'));
+  }
+
+  loadAccounts();
+</script>
+</body>
+</html>

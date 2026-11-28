@@ -1,0 +1,28 @@
+package com.example.banquewsrest.web;
+
+import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.*;
+import com.example.banquewsrest.entities.Compte;
+import com.example.banquewsrest.repositories.CompteRepository;
+
+@RestController
+@RequestMapping("/banque")
+public class CompteRESTController {
+
+    @Autowired
+    private CompteRepository compteRepository;
+
+    @GetMapping(value = "/comptes",
+        produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+    public List<Compte> compteList() {
+        return compteRepository.findAll();
+    }
+
+    @GetMapping(value = "/comptes/{id}",
+        produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+    public Compte getCompte(@PathVariable Long id) {
+        return compteRepository.findById(id).orElse(null);
+    }
+}
